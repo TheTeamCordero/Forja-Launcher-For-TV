@@ -104,8 +104,7 @@ fun RecibirScreen(visible: Boolean, onClose: () -> Unit) =
                     LineIcon(Icons.TV, tam = 30.dp); Label("FORJA\nLAUNCHER", 12)
                 }
                 Spacer(Modifier.height(12.dp))
-                listOf(Icons.WIFI to R.string.tab_recibir, Icons.SEND to R.string.enviar,
-                    Icons.FOLDER to R.string.archivos, Icons.GEAR to R.string.ajustes).forEachIndexed { i, (icono, texto) ->
+                listOf(Icons.WIFI to R.string.tab_recibir, Icons.FOLDER to R.string.archivos, Icons.GEAR to R.string.ajustes).forEachIndexed { i, (icono, texto) ->
                     val activo = pestana == i
                     val tinta = if (activo) Color.Black else Color.White
                     Focusable(Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(menu) else Modifier),
@@ -135,8 +134,7 @@ fun RecibirScreen(visible: Boolean, onClose: () -> Unit) =
                             }
                         }
                     }
-                    1 -> { LineIcon(Icons.SEND, tam = 56.dp); Label(stringResource(R.string.pronto), 16) }
-                    2 -> Archivos(receptor?.recibidos ?: 0)
+                    1 -> Archivos(receptor?.recibidos ?: 0)
                     else -> {
                         Label(stringResource(R.string.nombre), 14)
                         BasicTextField(escrito, { escrito = it.take(20) }, singleLine = true,
@@ -147,6 +145,14 @@ fun RecibirScreen(visible: Boolean, onClose: () -> Unit) =
                             reinicio++
                             pestana = 0
                             runCatching { menu.requestFocus() }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Label("Los archivos se guardan en:", 14)
+                        Label(carpeta(context).absolutePath.substringAfter("/0/"), 14)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            listOf("Download" to "Usar Descargas", "Documents" to "Usar Documentos").forEach { (tipo, texto) ->
+                                Pill(texto) { prefs.edit().putString("carpeta", tipo).apply(); reinicio++; pestana = 1 }
+                            }
                         }
                     }
                 }

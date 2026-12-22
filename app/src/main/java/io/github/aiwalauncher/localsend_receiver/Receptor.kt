@@ -2,6 +2,7 @@ package io.github.aiwalauncher.localsend_receiver
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Environment
 import androidx.compose.runtime.*
 import org.json.JSONObject
@@ -24,7 +25,32 @@ private class Sesion(val id: String, val ip: String, val archivos: MutableMap<St
     @Volatile var actividad = System.currentTimeMillis()
 }
 
-fun carpeta(context: Context): File = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!
+private fun publica(tipo: String) = File(Environment.getExternalStoragePublicDirectory(tipo), "Forja Recibo")
+
+/** Descargas/Forja Recibo (o Documentos). En Android 10 o anterior, la carpeta privada. */
+fun carpeta(context: Context): File {
+    val privada = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!
+    if (Build.VERSION.SDK_INT < 30) return privada
+    val tipo = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+        .getString("carpeta", null) ?: Environment.DIRECTORY_DOWNLOADS
+    val elegida = publica(tipo)
+    return if (elegida.isDirectory || elegida.mkdirs()) elegida else privada
+}
+
+/** Trae a la carpeta actual lo recibido antes en otras ubicaciones. */
+private fun traer(context: Context) {
+    val destino = carpeta(context)
+    val origenes = listOf(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!,
+        publica(Environment.DIRECTORY_DOWNLOADS), publica(Environment.DIRECTORY_DOCUMENTS))
+    origenes.filter { it != destino }.forEach { origen ->
+        origen.listFiles()?.filter { it.isFile && it.extension != "part" }?.forEach { f ->
+            runCatching {
+                val nuevo = File(destino, f.name)
+                if (!nuevo.exists()) { f.copyTo(nuevo); f.delete() }
+            }
+        }
+    }
+}
 
 /** Receptor LocalSend v2: descubrimiento por multicast y servidor HTTPS. */
 class Receptor(private val context: Context) {
@@ -47,6 +73,8 @@ class Receptor(private val context: Context) {
             try {
                 val yo = Identidad(context)
                 nombre = yo.alias
+                traer(context)
+                recibidos++
                 carpeta(context).listFiles()?.filter { it.extension == "part" }?.forEach { it.delete() }
                 val s = yo.ssl.serverSocketFactory.createServerSocket(PUERTO)
                 servidor = s

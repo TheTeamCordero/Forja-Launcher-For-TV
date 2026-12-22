@@ -1,3 +1,5 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-files-path name="recibidos" path="Download/" />
+    <external-path name="descargas" path="Download/Forja Recibo/" />
+    <external-path name="documentos" path="Documents/Forja Recibo/" />
 </paths>

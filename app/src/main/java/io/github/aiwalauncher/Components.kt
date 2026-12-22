@@ -13,6 +13,14 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.PathParser
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -113,12 +121,34 @@ fun Pill(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
     }
 
 @Composable
-fun Banner(app: AppInfo, modifier: Modifier, onClick: () -> Unit, onLong: () -> Unit) =
+fun Banner(app: AppInfo, modifier: Modifier, onClick: () -> Unit, moving: Int = 0,
+           onStep: (Int) -> Unit = {}, onLong: () -> Unit) =
     Focusable(modifier.aspectRatio(16f / 9f), RoundedCornerShape(10.dp), dark, onClick, onLong) {
         if (app.banner != null) Image(app.banner, app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(app.icon, null, Modifier.size(40.dp))
-            Text(app.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(
+            lerp(Color(app.tone), Color.White, .25f), lerp(Color(app.tone), Color.Black, .55f)))),
+            Alignment.Center) { Image(app.icon, app.name, Modifier.fillMaxHeight(.68f).aspectRatio(1f)) }
+        if (moving > 0) Canvas(Modifier.fillMaxSize().pointerInput(moving) {
+            detectTapGestures { p ->
+                when {
+                    p.x < size.width * .3f -> onStep(-1)
+                    p.x > size.width * .7f -> onStep(1)
+                    moving == 2 && p.y < size.height * .3f -> onStep(-5)
+                    moving == 2 && p.y > size.height * .7f -> onStep(5)
+                    else -> onClick()
+                }
+            }
+        }) {
+            val k = size.height * .92f / 24f
+            val path = PathParser().parsePathString(if (moving == 2)
+                "M12 1L16 5H14V10H19V8L23 12L19 16V14H14V19H16L12 23L8 19H10V14H5V16L1 12L5 8V10H10V5H8Z"
+                else "M1 12L5 8V10H19V8L23 12L19 16V14H5V16Z").toPath()
+            translate((size.width - 24 * k) / 2, (size.height - 24 * k) / 2) {
+                scale(k, pivot = Offset.Zero) {
+                    drawPath(path, Color.Black, style = Stroke(2f, join = StrokeJoin.Round))
+                    drawPath(path, Color.White, style = Stroke(1f, join = StrokeJoin.Round))
+                }
+            }
         }
     }
 
@@ -167,68 +197,21 @@ fun AppsPanel(vm: LauncherViewModel, onMenu: (AppInfo) -> Unit, onClose: () -> U
     }
 
 @Composable
-fun AppMenu(vm: LauncherViewModel, app: AppInfo, onClose: () -> Unit) {
-    var moving by remember { mutableStateOf(false) }
-    var pressed by remember { mutableStateOf(false) }
+fun AppMenu(vm: LauncherViewModel, app: AppInfo, onClose: () -> Unit) = Panel(app.name, onClose) {
     val first = remember { FocusRequester() }
     val uri = Uri.parse("package:" + app.pkg)
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        LaunchedEffect(moving) { delay(150); runCatching { first.requestFocus() } }
-        Box(Modifier.fillMaxSize().padding(24.dp),
-            contentAlignment = if (moving) Alignment.BottomCenter else Alignment.Center) {
-            Column(
-                Modifier.width(300.dp).background(Color(0xFFF2F2F2), RoundedCornerShape(20.dp))
-                    .padding(10.dp).verticalScroll(rememberScrollState())
-                    // Evita que soltar OK tras mantenerlo pulsado active la primera opción.
-                    .onPreviewKeyEvent {
-                        if (it.key != Key.DirectionCenter && it.key != Key.Enter) false
-                        else {
-                            if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) pressed = true
-                            !pressed
-                        }
-                    }
-            ) {
-                Text(app.name, Modifier.padding(12.dp, 6.dp), color = Color.Gray, fontSize = 12.sp)
-                val focus = Modifier.focusRequester(first)
-                if (moving) {
-                    val row = if (app.pkg in vm.pinned) 1000 else 5
-                    Option(Icons.MOVE, "Hacia la izquierda", focus) { vm.move(app.pkg, -1) }
-                    Option(Icons.MOVE, "Hacia la derecha") { vm.move(app.pkg, 1) }
-                    if (row == 5) {
-                        Option(Icons.MOVE, "Subir una fila") { vm.move(app.pkg, -row) }
-                        Option(Icons.MOVE, "Bajar una fila") { vm.move(app.pkg, row) }
-                    }
-                    Option(Icons.OPEN, "Listo") { onClose() }
-                } else {
-                    Option(Icons.OPEN, "Abrir", focus) { onClose(); vm.open(app) }
-                    Option(Icons.MOVE, "Mover") { moving = true }
-                    Option(Icons.HEART, if (app.pkg in vm.pinned) "Quitar de favoritos" else "Añadir a favoritos") {
-                        vm.togglePinned(app.pkg); onClose()
-                    }
-                    Option(Icons.DOTS, if (app.pkg in vm.dock) "Quitar del dock" else "Añadir al dock") {
-                        vm.toggleDock(app.pkg); onClose()
-                    }
-                    Option(Icons.INFO, "Información") {
-                        onClose(); vm.start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
-                    }
-                    if (!app.system) Option(Icons.TRASH, "Desinstalar") {
-                        onClose(); vm.start(Intent(Intent.ACTION_DELETE, uri))
-                    }
-                }
-            }
-        }
+    LaunchedEffect(Unit) { delay(150); runCatching { first.requestFocus() } }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
+        Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+        Pill("Abrir", Modifier.focusRequester(first)) { onClose(); vm.open(app) }
+        Pill("Mover aplicación") { onClose(); vm.startMove(app.pkg) }
+        Pill(if (app.pkg in vm.pinned) "Quitar de arriba" else "Fijar arriba") { vm.togglePinned(app.pkg); onClose() }
+        Pill(if (app.pkg in vm.dock) "Quitar del dock" else "Añadir al dock") { vm.toggleDock(app.pkg); onClose() }
+        Pill("Ocultar aplicación") { vm.hide(app.pkg); onClose() }
+        Pill("Información") { onClose(); vm.start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)) }
+        if (!app.system) Pill("Desinstalar") { onClose(); vm.start(Intent(Intent.ACTION_DELETE, uri)) }
     }
 }
-
-@Composable
-private fun Option(icon: String, text: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Focusable(modifier.fillMaxWidth(), RoundedCornerShape(12.dp), Color.Transparent, onClick,
-        focused = Color(0xFFD5D5D5)) {
-        Row(Modifier.padding(14.dp, 9.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            LineIcon(icon, Color.Black)
-            Text(text, color = Color.Black, fontSize = 14.sp)
-        }
-    }
 
 @Composable
 fun SettingsPanel(vm: LauncherViewModel, onClose: () -> Unit) = Panel("Más funciones", onClose) {
@@ -246,6 +229,10 @@ fun SettingsPanel(vm: LauncherViewModel, onClose: () -> Unit) = Panel("Más func
                 textStyle = TextStyle(color = Color.White, fontSize = 18.sp), cursorBrush = SolidColor(Color.White),
                 modifier = Modifier.width(260.dp).border(1.dp, Color.Gray).padding(8.dp))
         }
+        Label("Aplicaciones ocultas", 12)
+        val hidden = vm.hiddenNames()
+        if (hidden.isEmpty()) Label("No hay aplicaciones ocultas", 11)
+        hidden.forEach { (pkg, name) -> Pill("Mostrar: $name") { vm.show(pkg) } }
         Label("Fondo de pantalla", 12)
         names.indices.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

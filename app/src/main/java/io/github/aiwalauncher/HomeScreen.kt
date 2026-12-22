@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import java.util.Date
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.key.*
 import io.github.aiwalauncher.localsend_receiver.RecibirScreen
 
 private data class Status(
@@ -60,10 +63,47 @@ fun HomeScreen(vm: LauncherViewModel) {
     val time by produceState(Date()) { while (true) { value = Date(); delay(1000) } }
     val status by produceState(Status()) { while (true) { value = runCatching { connection(context) }.getOrDefault(Status()); delay(5000) } }
 
-    LaunchedEffect(vm.homePresses) { menu = null; showApps = false; showSettings = false; receiving = false }
+    val grid = rememberLazyGridState()
+    val row = rememberLazyListState()
+    val mover = remember { FocusRequester() }
+    var okDown by remember { mutableStateOf(false) }
+    BackHandler(vm.moving != null) { vm.endMove(false) }
+    LaunchedEffect(vm.moving, vm.steps) {
+        val pkg = vm.moving ?: return@LaunchedEffect
+        showApps = false
+        delay(80)
+        val favorites = vm.byPackage(vm.pinned)
+        val inRow = favorites.indexOfFirst { it.pkg == pkg }
+        if (inRow >= 0) { grid.scrollToItem(0); row.scrollToItem(inRow) }
+        else {
+            val i = vm.ordered().filter { it.pkg !in vm.pinned }.indexOfFirst { it.pkg == pkg }
+            val index = i + if (favorites.isEmpty()) 1 else 2
+            if (i >= 0 && grid.layoutInfo.visibleItemsInfo.none { it.index == index }) grid.scrollToItem(index)
+        }
+        delay(80)
+        runCatching { mover.requestFocus() }
+    }
+    fun tap(a: AppInfo) { if (vm.moving != null) vm.endMove(true) else vm.open(a) }
+
+    LaunchedEffect(vm.homePresses) {
+        vm.endMove(true) menu = null; showApps = false; showSettings = false; receiving = false }
     LaunchedEffect(Unit) { delay(300); runCatching { first.requestFocus() } }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent {
+        val pkg = vm.moving ?: return@onPreviewKeyEvent false
+        val down = it.type == KeyEventType.KeyDown
+        val vertical = if (pkg in vm.pinned) 0 else 5
+        when (it.key) {
+            Key.DirectionLeft -> if (down) vm.move(pkg, -1)
+            Key.DirectionRight -> if (down) vm.move(pkg, 1)
+            Key.DirectionUp -> if (down && vertical > 0) vm.move(pkg, -vertical)
+            Key.DirectionDown -> if (down && vertical > 0) vm.move(pkg, vertical)
+            Key.DirectionCenter, Key.Enter ->
+                if (down) okDown = true else if (okDown) { okDown = false; vm.endMove(true) }
+            else -> return@onPreviewKeyEvent false
+        }
+        true
+    }) {
         Wallpaper(vm.wallpaper, vm.resumed)
         Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 20.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -87,19 +127,25 @@ fun HomeScreen(vm: LauncherViewModel) {
             }
             val pinned = vm.byPackage(vm.pinned)
             LazyVerticalGrid(
-                GridCells.Fixed(5), Modifier.weight(1f).padding(top = 12.dp),
+                GridCells.Fixed(5), Modifier.weight(1f).padding(top = 12.dp), state = grid,
                 contentPadding = PaddingValues(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (pinned.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(8.dp)) {
-                        items(pinned, key = { it.pkg }) { a -> Banner(a, Modifier.width(150.dp), { vm.open(a) }) { menu = a } }
+                    LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(8.dp)) {
+                        items(pinned, key = { it.pkg }) { a ->
+                            val m = vm.moving == a.pkg
+                            Banner(a, Modifier.width(150.dp).then(if (m) Modifier.focusRequester(mover) else Modifier),
+                                { tap(a) }, if (m) 1 else 0, { vm.move(a.pkg, it) }) { menu = a }
+                        }
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { Label("Todas las aplicaciones", 14) }
                 items(vm.ordered().filter { it.pkg !in vm.pinned }, key = { it.pkg }) { a ->
-                    Banner(a, Modifier.fillMaxWidth(), { vm.open(a) }) { menu = a }
+                    val m = vm.moving == a.pkg
+                    Banner(a, Modifier.fillMaxWidth().then(if (m) Modifier.focusRequester(mover) else Modifier),
+                        { tap(a) }, if (m) 2 else 0, { vm.move(a.pkg, it) }) { menu = a }
                 }
             }
             Row(

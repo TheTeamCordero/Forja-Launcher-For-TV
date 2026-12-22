@@ -17,7 +17,12 @@ import kotlinx.coroutines.withContext
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = AppRepository(app)
-    var apps by mutableStateOf(listOf<AppInfo>()); private set
+    private var all by mutableStateOf(listOf<AppInfo>())
+    var hidden by mutableStateOf(repo.list("hidden")); private set
+    val apps get() = all.filter { it.pkg !in hidden }
+    var moving by mutableStateOf<String?>(null); private set
+    var steps by mutableIntStateOf(0); private set
+    private var before = listOf<String>() to listOf<String>()
     var pinned by mutableStateOf(repo.list("pinned")); private set
     var dock by mutableStateOf(repo.list("dock")); private set
     var recent by mutableStateOf(repo.list("recent")); private set
@@ -28,7 +33,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     var resumed by mutableStateOf(false)
     var homePresses by mutableIntStateOf(0)
 
-    fun refresh() = viewModelScope.launch { apps = withContext(Dispatchers.IO) { repo.load() } }
+    fun refresh() = viewModelScope.launch { all = withContext(Dispatchers.IO) { repo.load() } }
 
     /** Apps en el orden elegido; las nuevas quedan al final, por nombre. */
     fun ordered() = apps.sortedBy { order.indexOf(it.pkg).let { i -> if (i < 0) Int.MAX_VALUE else i } }
@@ -42,9 +47,23 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val result = visible.toMutableList()
         result.removeAt(from)
         result.add((from + step).coerceIn(0, result.size), pkg)
-        if (favorite) { pinned = result; repo.saveList("pinned", result) }
+        steps++
+        if (favorite) { pinned = result + pinned.filter { it !in result }; repo.saveList("pinned", pinned) }
         else { order = result + pinned; repo.saveList("order", order) }
     }
+
+    fun startMove(pkg: String) { before = pinned to order; moving = pkg }
+    fun endMove(keep: Boolean) {
+        if (moving == null) return
+        if (!keep) {
+            pinned = before.first; order = before.second
+            repo.saveList("pinned", pinned); repo.saveList("order", order)
+        }
+        moving = null
+    }
+    fun hide(pkg: String) { hidden = hidden + pkg; repo.saveList("hidden", hidden) }
+    fun show(pkg: String) { hidden = hidden - pkg; repo.saveList("hidden", hidden) }
+    fun hiddenNames() = all.filter { it.pkg in hidden }.map { it.pkg to it.name }
 
     fun byPackage(list: List<String>) = list.mapNotNull { p -> apps.find { it.pkg == p } }
 
@@ -73,7 +92,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             Toast.makeText(getApplication(), "El dock admite 4 favoritas", Toast.LENGTH_LONG).show()
             return
         }
-        dock = if (pkg in dock) dock - pkg else byPackage(dock).map { it.pkg } + pkg
+        dock = if (pkg in dock) dock - pkg else dock + pkg
         repo.saveList("dock", dock)
     }
 
