@@ -1,0 +1,29 @@
+<resources>
+    <string name="recibir">Recibir archivos</string>
+    <string name="ayuda">En tu celular o PC abre LocalSend (misma red) y elige %1$s</string>
+    <string name="puerto_ocupado">No se pudo activar. Cierra LocalSend en este equipo y revisa la red.</string>
+    <string name="pedido">%1$s quiere enviar %2$d archivo(s), %3$s</string>
+    <string name="aceptar">Aceptar</string>
+    <string name="rechazar">Rechazar</string>
+    <string name="cerrar">Cerrar</string>
+    <string name="vacio">Todavía no hay archivos</string>
+    <string name="app">Aplicación</string>
+    <string name="foto">Foto</string>
+    <string name="video">Video</string>
+    <string name="musica">Música</string>
+    <string name="archivo">Archivo</string>
+    <string name="instalar">Instalar aplicación</string>
+    <string name="abrir">Abrir</string>
+    <string name="borrar">Borrar</string>
+    <string name="confirmar">Pulsa otra vez para borrar</string>
+    <string name="permiso">Activa el permiso y vuelve a pulsar Instalar</string>
+    <string name="no_abre">No hay una app en este equipo para abrirlo</string>
+    <string name="tab_recibir">Recibir</string>
+    <string name="enviar">Enviar</string>
+    <string name="archivos">Archivos</string>
+    <string name="ajustes">Ajustes</string>
+    <string name="estado">Dispositivo TV • Visible en tu red</string>
+    <string name="pronto">Enviar archivos llegará en una próxima versión</string>
+    <string name="nombre">Nombre de este equipo (máximo 20 letras)</string>
+    <string name="guardar">Guardar</string>
+</resources>
