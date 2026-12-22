@@ -24,10 +24,27 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     var wallpaper by mutableIntStateOf(repo.wallpaper); private set
     var logo by mutableIntStateOf(repo.logo); private set
     var logoText by mutableStateOf(repo.logoText); private set
+    private var order by mutableStateOf(repo.list("order"))
     var resumed by mutableStateOf(false)
     var homePresses by mutableIntStateOf(0)
 
     fun refresh() = viewModelScope.launch { apps = withContext(Dispatchers.IO) { repo.load() } }
+
+    /** Apps en el orden elegido; las nuevas quedan al final, por nombre. */
+    fun ordered() = apps.sortedBy { order.indexOf(it.pkg).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+
+    fun move(pkg: String, step: Int) {
+        val favorite = pkg in pinned
+        val visible = if (favorite) byPackage(pinned).map { it.pkg }
+            else ordered().map { it.pkg }.filter { it !in pinned }
+        val from = visible.indexOf(pkg)
+        if (from < 0) return
+        val result = visible.toMutableList()
+        result.removeAt(from)
+        result.add((from + step).coerceIn(0, result.size), pkg)
+        if (favorite) { pinned = result; repo.saveList("pinned", result) }
+        else { order = result + pinned; repo.saveList("order", order) }
+    }
 
     fun byPackage(list: List<String>) = list.mapNotNull { p -> apps.find { it.pkg == p } }
 

@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 
-data class AppInfo(val pkg: String, val name: String, val intent: Intent, val banner: ImageBitmap?, val icon: ImageBitmap)
+data class AppInfo(val pkg: String, val name: String, val intent: Intent, val banner: ImageBitmap?, val icon: ImageBitmap, val system: Boolean)
 
 class AppRepository(private val context: Context) {
     private val pm = context.packageManager
@@ -26,7 +26,8 @@ class AppRepository(private val context: Context) {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 AppInfo(a.packageName, a.loadLabel(pm).toString(), intent,
                     banner?.toBitmap(320, 180)?.asImageBitmap(),
-                    a.loadIcon(pm).toBitmap(96, 96).asImageBitmap())
+                    a.loadIcon(pm).toBitmap(96, 96).asImageBitmap(),
+                    a.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0)
             }
         }.getOrNull() }
         .sortedBy { it.name.lowercase() }

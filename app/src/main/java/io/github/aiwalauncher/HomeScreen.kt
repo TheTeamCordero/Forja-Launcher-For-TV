@@ -98,7 +98,7 @@ fun HomeScreen(vm: LauncherViewModel) {
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { Label("Todas las aplicaciones", 14) }
-                items(vm.apps.filter { it.pkg !in vm.pinned }, key = { it.pkg }) { a ->
+                items(vm.ordered().filter { it.pkg !in vm.pinned }, key = { it.pkg }) { a ->
                     Banner(a, Modifier.fillMaxWidth(), { vm.open(a) }) { menu = a }
                 }
             }

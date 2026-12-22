@@ -13,6 +13,13 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -71,7 +78,7 @@ fun Label(text: String, size: Int) = Text(text, fontSize = size.sp, color = Colo
 @Composable
 fun Focusable(
     modifier: Modifier, shape: Shape, color: Color, onClick: () -> Unit,
-    onLong: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit
+    onLong: (() -> Unit)? = null, focused: Color = color, content: @Composable BoxScope.() -> Unit
 ) {
     // tv-material solo atiende al control remoto: esto añade el toque para celulares.
     val tap by rememberUpdatedState(onClick)
@@ -82,7 +89,7 @@ fun Focusable(
         detectTapGestures(onTap = { tap() }, onLongPress = { (hold ?: tap)() })
     },
     shape = ClickableSurfaceDefaults.shape(shape),
-    colors = ClickableSurfaceDefaults.colors(containerColor = color, focusedContainerColor = color,
+    colors = ClickableSurfaceDefaults.colors(containerColor = color, focusedContainerColor = focused,
         contentColor = Color.White, focusedContentColor = Color.White),
     scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
     border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = shape)),
@@ -160,11 +167,68 @@ fun AppsPanel(vm: LauncherViewModel, onMenu: (AppInfo) -> Unit, onClose: () -> U
     }
 
 @Composable
-fun AppMenu(vm: LauncherViewModel, app: AppInfo, onClose: () -> Unit) = Panel(app.name, onClose) {
-    Pill("Abrir") { onClose(); vm.open(app) }
-    Pill(if (app.pkg in vm.pinned) "Quitar de arriba" else "Fijar arriba") { vm.togglePinned(app.pkg); onClose() }
-    Pill(if (app.pkg in vm.dock) "Quitar del dock" else "Añadir al dock") { vm.toggleDock(app.pkg); onClose() }
+fun AppMenu(vm: LauncherViewModel, app: AppInfo, onClose: () -> Unit) {
+    var moving by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
+    val first = remember { FocusRequester() }
+    val uri = Uri.parse("package:" + app.pkg)
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+        LaunchedEffect(moving) { delay(150); runCatching { first.requestFocus() } }
+        Box(Modifier.fillMaxSize().padding(24.dp),
+            contentAlignment = if (moving) Alignment.BottomCenter else Alignment.Center) {
+            Column(
+                Modifier.width(300.dp).background(Color(0xFFF2F2F2), RoundedCornerShape(20.dp))
+                    .padding(10.dp).verticalScroll(rememberScrollState())
+                    // Evita que soltar OK tras mantenerlo pulsado active la primera opción.
+                    .onPreviewKeyEvent {
+                        if (it.key != Key.DirectionCenter && it.key != Key.Enter) false
+                        else {
+                            if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) pressed = true
+                            !pressed
+                        }
+                    }
+            ) {
+                Text(app.name, Modifier.padding(12.dp, 6.dp), color = Color.Gray, fontSize = 12.sp)
+                val focus = Modifier.focusRequester(first)
+                if (moving) {
+                    val row = if (app.pkg in vm.pinned) 1000 else 5
+                    Option(Icons.MOVE, "Hacia la izquierda", focus) { vm.move(app.pkg, -1) }
+                    Option(Icons.MOVE, "Hacia la derecha") { vm.move(app.pkg, 1) }
+                    if (row == 5) {
+                        Option(Icons.MOVE, "Subir una fila") { vm.move(app.pkg, -row) }
+                        Option(Icons.MOVE, "Bajar una fila") { vm.move(app.pkg, row) }
+                    }
+                    Option(Icons.OPEN, "Listo") { onClose() }
+                } else {
+                    Option(Icons.OPEN, "Abrir", focus) { onClose(); vm.open(app) }
+                    Option(Icons.MOVE, "Mover") { moving = true }
+                    Option(Icons.HEART, if (app.pkg in vm.pinned) "Quitar de favoritos" else "Añadir a favoritos") {
+                        vm.togglePinned(app.pkg); onClose()
+                    }
+                    Option(Icons.DOTS, if (app.pkg in vm.dock) "Quitar del dock" else "Añadir al dock") {
+                        vm.toggleDock(app.pkg); onClose()
+                    }
+                    Option(Icons.INFO, "Información") {
+                        onClose(); vm.start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                    }
+                    if (!app.system) Option(Icons.TRASH, "Desinstalar") {
+                        onClose(); vm.start(Intent(Intent.ACTION_DELETE, uri))
+                    }
+                }
+            }
+        }
+    }
 }
+
+@Composable
+private fun Option(icon: String, text: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Focusable(modifier.fillMaxWidth(), RoundedCornerShape(12.dp), Color.Transparent, onClick,
+        focused = Color(0xFFD5D5D5)) {
+        Row(Modifier.padding(14.dp, 9.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            LineIcon(icon, Color.Black)
+            Text(text, color = Color.Black, fontSize = 14.sp)
+        }
+    }
 
 @Composable
 fun SettingsPanel(vm: LauncherViewModel, onClose: () -> Unit) = Panel("Más funciones", onClose) {
