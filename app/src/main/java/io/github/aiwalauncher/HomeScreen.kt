@@ -86,7 +86,8 @@ fun HomeScreen(vm: LauncherViewModel) {
     fun tap(a: AppInfo) { if (vm.moving != null) vm.endMove(true) else vm.open(a) }
 
     LaunchedEffect(vm.homePresses) {
-        vm.endMove(true) menu = null; showApps = false; showSettings = false; receiving = false }
+        vm.endMove(true)
+        menu = null; showApps = false; showSettings = false; receiving = false }
     LaunchedEffect(Unit) { delay(300); runCatching { first.requestFocus() } }
 
     Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent {
