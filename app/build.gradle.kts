@@ -17,7 +17,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     lint { abortOnError = false }
     buildFeatures { compose = true }
-    packaging { resources { excludes += "META-INF/versions/**" } }
+    packaging { resources { excludes += setOf("META-INF/versions/**", "META-INF/*.md") } }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
